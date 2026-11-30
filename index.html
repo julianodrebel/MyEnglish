@@ -28,7 +28,7 @@
   body { margin: 0; background: var(--bg); color: var(--texto); font: 16px/1.45 var(--fonte);
          -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  h1, h2, h3, p { margin: 0; }
+  h1, h2, h3, h4, p { margin: 0; }
   input, select, textarea, button { font: inherit; color: inherit; }
   button { cursor: pointer; }
   a { color: var(--texto); }
@@ -142,6 +142,9 @@
 
   .passos { list-style: none; margin: 0; padding: 4px 16px; }
   .passo { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 14px 0; }
+  .passo.marcavel { grid-template-columns: 64px minmax(0, 1fr) 44px; }
+  .passo .marcar { margin: -8px -10px 0 0; }
+  .passo.feito b, .passo.feito p { color: var(--suave); }
   .passo + .passo { border-top: 1px solid var(--borda-suave); }
   .passo-min { align-self: start; text-align: center; padding: 4px 0; border-radius: 10px; background: var(--superficie-2);
                font-size: 18px; font-weight: 700; color: var(--texto); }
@@ -156,7 +159,12 @@
   .vocab b { font-weight: 600; }
   .vocab span { color: var(--suave); font-size: 14px; }
 
-  .acao-dia { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+  .acao-dia { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .acao-dia .dica { text-align: center; }
+  /* Celular: uma coluna, nesta ordem. Desktop: duas colunas (ver o @media no fim) */
+  .hoje-layout { display: flex; flex-direction: column; }
+  .hoje-coluna { display: contents; }
+  .h-passos { order: 1; } .h-palavras { order: 2; } .h-gramatica { order: 3; } .h-recursos { order: 4; } .h-passivos { order: 5; }
   .concluida { padding: 32px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
   .concluida .selo-ok { width: 72px; height: 72px; border-radius: 36px; background: var(--ok); color: var(--bg); display: grid; place-items: center; }
   .concluida h1 { font-family: var(--fonte-titulo); font-size: 34px; font-weight: 700; line-height: 1; }
@@ -180,6 +188,7 @@
               display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
   .lista-texto { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--texto-2); font-size: 15px; }
   .lista-texto small { color: var(--suave); }
+  .bloco .sobretitulo { margin-top: 8px; }
 
   .dias { list-style: none; margin: 0; padding: 0 8px 0 4px; }
   .dias li { display: flex; align-items: center; min-height: 56px; }
@@ -226,7 +235,8 @@
     .conteudo { max-width: 1120px; padding: 12px 40px 48px; margin: 0; width: 100%; }
     .topo-dia, .topo-semana { padding-top: 28px; }
     .hoje-layout, .semana-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 0 24px; align-items: start; }
-    .hoje-layout .grupo-titulo:first-child, .semana-layout .grupo-titulo:first-child { margin-top: 20px; }
+    .hoje-coluna { display: block; }
+    .hoje-coluna > :first-child .grupo-titulo:first-child, .semana-layout .grupo-titulo:first-child { margin-top: 20px; }
     .acao-dia { max-width: 420px; }
     .lista-semanas { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
     .resumo { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -775,11 +785,12 @@
     $('#avatar').textContent = (email[0] ?? '?').toUpperCase();
     feitos = new Set();
     datas = new Map();
+    passosFeitos = new Set();
     diaVisto = { semana: 1, dia: 0 };
     desenharChipsVocab();
     desenharTudo();
     abrirAba('hoje');
-    await Promise.all([carregarProgresso(), carregarEstado()]);
+    await Promise.all([carregarProgresso(), carregarPassos(), carregarEstado()]);
     filtroVocab = diaVisto.semana;
     desenharChipsVocab();
     desenharTudo();
@@ -788,7 +799,7 @@
   // Ao voltar para o app (ex.: depois de estudar em outro aparelho), busca o progresso de novo
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible' || !usuarioAtual || salvando) return;
-    await carregarProgresso();
+    await Promise.all([carregarProgresso(), carregarPassos()]);
     desenharTudo();
   });
 
@@ -847,6 +858,40 @@
     return marcar;
   }
 
+  // ---------- passos do dia (banco) ----------
+  // passosFeitos: chaves 'semana-dia-passo' dos passos marcados no passo a passo da aba Hoje.
+  // O passo é o índice em passosDoDia() (0 = Anki). O dia só pode ser concluído com todos marcados.
+  let passosFeitos = new Set();
+  const chavePasso = (semana, dia, passo) => `${semana}-${dia}-${passo}`;
+  const passosFeitosNoDia = (semana, dia) =>
+    passosDoDia(semana, dia).filter((_, i) => passosFeitos.has(chavePasso(semana, dia, i))).length;
+
+  async function carregarPassos() {
+    const { data, error } = await supabase.from('step_progress').select('week, day, step');
+    if (error) return aviso('Não foi possível ler os passos: ' + error.message, true);
+    passosFeitos = new Set(data.map((l) => chavePasso(l.week, l.day, l.step)));
+  }
+
+  // Marca ou desmarca um passo. A tela muda na hora; se o banco recusar, volta ao que era.
+  async function alternarPasso(semana, dia, passo) {
+    const k = chavePasso(semana, dia, passo);
+    const marcar = !passosFeitos.has(k);
+    if (marcar) passosFeitos.add(k); else passosFeitos.delete(k);
+    desenharHoje();
+
+    salvando = true;
+    const tabela = supabase.from('step_progress');
+    const { error } = marcar
+      ? await tabela.upsert({ week: semana, day: dia, step: passo }, { onConflict: 'user_id,week,day,step', ignoreDuplicates: true })
+      : await tabela.delete().match({ week: semana, day: dia, step: passo });
+    salvando = false;
+    if (error) {
+      if (marcar) passosFeitos.delete(k); else passosFeitos.add(k);
+      desenharHoje();
+      aviso('Não foi possível salvar o passo: ' + error.message, true);
+    }
+  }
+
   // Primeiro dia ainda não concluído, na ordem do roteiro (null quando terminou tudo)
   function proximoPendente() {
     for (let p = 0; p < TOTAL_DIAS; p++) {
@@ -892,11 +937,32 @@
   }
 
   // ---------- hoje ----------
-  const itemPasso = (p, passivo = false) => `<li class="passo${passivo ? ' passivo' : ''}">
+  // indice definido = passo do passo a passo, com o círculo de marcar; sem indice = item passivo (tempos mortos, micro-hábito)
+  function itemPasso(p, { indice, feito = false } = {}) {
+    const marcavel = indice !== undefined;
+    const classes = ['passo', marcavel ? 'marcavel' : 'passivo', feito ? 'feito' : ''].filter(Boolean).join(' ');
+    return `<li class="${classes}">
       <span class="passo-min num-fonte">${esc(p.min)}</span>
       <div><b>${esc(p.titulo)}</b><p>${esc(p.texto)}</p>${p.recurso ? `<small>Recurso: ${esc(p.recurso)}</small>` : ''}</div>
+      ${marcavel ? `<button class="marcar" type="button" data-passo="${indice}" aria-pressed="${feito}"
+        aria-label="${feito ? 'Desmarcar' : 'Marcar'} ${esc(p.titulo)} como ${feito ? 'não feito' : 'feito'}"><i>${ICONE.checkP}</i></button>` : ''}
     </li>`;
+  }
   const itemPalavra = (p) => `<li><b lang="en">${esc(p.termo)}</b><span>${esc(p.traducao)}</span></li>`;
+
+  // Blocos da semana usados na aba Hoje e na semana aberta do Roteiro
+  const blocoGramatica = (s) => `<section class="cartao bloco">
+      <h3>${esc(s.gram.t)}</h3>
+      <p>${esc(s.gram.x)}</p>
+      <ul class="exemplos" lang="en">${s.gram.e.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p><b>Dicção:</b> ${esc(s.pron)}</p>
+    </section>`;
+  const blocoRecursos = (s) => `<section class="cartao bloco">
+      <ul class="lista-texto">${s.res.map(([nome, tipo, uso]) =>
+        `<li><a href="${esc(linkRecurso(nome, tipo))}" target="_blank" rel="noopener">${esc(nome)}</a> <small>· ${esc(TIPOS_RECURSO[tipo])}</small><br>${esc(uso)}</li>`).join('')}</ul>
+      <h4 class="sobretitulo">Conteúdos para o barril</h4>
+      <ul class="lista-texto">${s.cont.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+    </section>`;
 
   function desenharHoje() {
     const { semana, dia } = diaVisto;
@@ -926,6 +992,8 @@
       { min: '60+', titulo: 'Tempos mortos', texto: `${TEMPOS_MORTOS[dia][0]}. Dê preferência ao conteúdo desta semana.`, recurso: TEMPOS_MORTOS[dia][1] },
       { min: 'livre', titulo: 'Micro-hábito da semana', texto: s.micro, recurso: '' },
     ];
+    const marcados = passosFeitosNoDia(semana, dia);
+    const todos = marcados === passos.length;
     const grupo = dia < 6 ? s.v[dia] : null;
     const data = datas.get(chave(semana, dia));
 
@@ -938,22 +1006,37 @@
         ${feito ? `<p class="feito-em">${ICONE.checkP}Concluído${data ? ' em ' + esc(fmtDia(isoLocal(new Date(data)))) : ''}</p>` : ''}
       </section>
       <div class="hoje-layout">
-        <div>
-          <h2 class="sobretitulo grupo-titulo">Passo a passo <span class="num-fonte">minutos</span></h2>
-          <ol class="passos cartao">${passos.map((x) => itemPasso(x)).join('')}</ol>
-          <h2 class="sobretitulo grupo-titulo">Ao longo do dia</h2>
-          <ul class="passos cartao">${passivos.map((x) => itemPasso(x, true)).join('')}</ul>
+        <div class="hoje-coluna">
+          <div class="h-passos">
+            <h2 class="sobretitulo grupo-titulo">Passo a passo <span class="num-fonte">${marcados} de ${passos.length} feitos</span></h2>
+            <ol class="passos cartao">${passos.map((x, i) => itemPasso(x, { indice: i, feito: passosFeitos.has(chavePasso(semana, dia, i)) })).join('')}</ol>
+            <div class="acao-dia">
+              ${feito
+                ? '<button class="botao largo" type="button" data-alternar-hoje>Desmarcar dia</button>'
+                : `<button class="botao primario grande" type="button" data-alternar-hoje ${todos ? '' : 'disabled'}>Concluir dia</button>
+                   ${todos ? '' : `<p class="dica">Marque os ${passos.length} passos para concluir o dia.</p>`}`}
+            </div>
+          </div>
+          <div class="h-gramatica">
+            <h2 class="sobretitulo grupo-titulo">Gramática da semana</h2>
+            ${blocoGramatica(s)}
+          </div>
+          <div class="h-passivos">
+            <h2 class="sobretitulo grupo-titulo">Ao longo do dia</h2>
+            <ul class="passos cartao">${passivos.map((x) => itemPasso(x)).join('')}</ul>
+          </div>
         </div>
-        <div>
-          ${grupo ? `<h2 class="sobretitulo grupo-titulo">Palavras de hoje <span>${esc(grupo[0])}</span></h2>
-          <ul class="vocab cartao">${palavrasDoGrupo(grupo).map(itemPalavra).join('')}</ul>` : `<h2 class="sobretitulo grupo-titulo">Teste da semana</h2>
-          <section class="cartao bloco"><p>${esc(s.check)}</p></section>`}
+        <div class="hoje-coluna">
+          <div class="h-palavras">
+            ${grupo ? `<h2 class="sobretitulo grupo-titulo">Palavras de hoje <span>${esc(grupo[0])}</span></h2>
+            <ul class="vocab cartao">${palavrasDoGrupo(grupo).map(itemPalavra).join('')}</ul>` : `<h2 class="sobretitulo grupo-titulo">Teste da semana</h2>
+            <section class="cartao bloco"><p>${esc(s.check)}</p></section>`}
+          </div>
+          <div class="h-recursos">
+            <h2 class="sobretitulo grupo-titulo">Recursos e conteúdos</h2>
+            ${blocoRecursos(s)}
+          </div>
         </div>
-      </div>
-      <div class="acao-dia">
-        ${feito
-          ? '<button class="botao largo" type="button" data-alternar-hoje>Desmarcar dia</button>'
-          : '<button class="botao primario grande" type="button" data-alternar-hoje>Concluir dia</button>'}
       </div>`;
   }
 
@@ -970,8 +1053,10 @@
       if (pendente) { verDia(pendente.semana, pendente.dia); window.scrollTo(0, 0); }
       return;
     }
+    const passo = e.target.closest('[data-passo]');
+    if (passo) return alternarPasso(diaVisto.semana, diaVisto.dia, Number(passo.dataset.passo));
     const botao = e.target.closest('[data-alternar-hoje]');
-    if (!botao) return;
+    if (!botao || botao.disabled) return;
     botao.disabled = true;
     const marcou = await alternarDia(diaVisto.semana, diaVisto.dia);
     if (marcou === null) return;
@@ -1031,25 +1116,14 @@
                 </button>
               </li>`;
           }).join('')}</ul>
-          <h2 class="sobretitulo grupo-titulo">Gramática e dicção</h2>
-          <section class="cartao bloco">
-            <h3>${esc(s.gram.t)}</h3>
-            <p>${esc(s.gram.x)}</p>
-            <ul class="exemplos" lang="en">${s.gram.e.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-            <p><b>Dicção:</b> ${esc(s.pron)}</p>
-            <p><b>Micro-hábito:</b> ${esc(s.micro)}</p>
-          </section>
+          <h2 class="sobretitulo grupo-titulo">Gramática da semana</h2>
+          ${blocoGramatica(s)}
+          <h2 class="sobretitulo grupo-titulo">Micro-hábito</h2>
+          <section class="cartao bloco"><p>${esc(s.micro)}</p></section>
         </div>
         <div>
-          <h2 class="sobretitulo grupo-titulo">Recursos</h2>
-          <section class="cartao bloco">
-            <ul class="lista-texto">${s.res.map(([nome, tipo, uso]) =>
-              `<li><a href="${esc(linkRecurso(nome, tipo))}" target="_blank" rel="noopener">${esc(nome)}</a> <small>· ${esc(TIPOS_RECURSO[tipo])}</small><br>${esc(uso)}</li>`).join('')}</ul>
-          </section>
-          <h2 class="sobretitulo grupo-titulo">Conteúdos para o barril</h2>
-          <section class="cartao bloco">
-            <ul class="lista-texto">${s.cont.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
-          </section>
+          <h2 class="sobretitulo grupo-titulo">Recursos e conteúdos</h2>
+          ${blocoRecursos(s)}
           <h2 class="sobretitulo grupo-titulo">Vocabulário</h2>
           <button class="botao largo" type="button" data-ver-vocab>Ver as ${totalPalavras(s)} palavras da semana</button>
         </div>

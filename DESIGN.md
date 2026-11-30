@@ -58,7 +58,7 @@ A base é `16px / 1.45`. **Inputs nunca ficam abaixo de 16px**, para o iOS não 
 | --- | --- | --- |
 | Navegação | `.tabbar` fixa embaixo, 72px + safe area, 4 abas (*Hoje*, *Roteiro*, *Vocabulário*, *Progresso*) | Barra lateral de 248px com marca e as 4 abas |
 | Conteúdo | Coluna de até 640px, centralizada | Até 1120px, alinhado à esquerda |
-| Hoje | Seletor de dia e avatar no topo; card do dia; passos; palavras; botão de concluir | Passos à esquerda e palavras à direita (`.hoje-layout`) |
+| Hoje | Seletor de dia e avatar no topo; card do dia; passo a passo com o botão de concluir logo abaixo; palavras; gramática; recursos e conteúdos; ao longo do dia | Esquerda: passo a passo, gramática, ao longo do dia. Direita: palavras, recursos e conteúdos (`.hoje-layout` com duas `.hoje-coluna`; no celular as colunas são `display: contents` e a ordem vem de `order` em `.h-*`) |
 | Roteiro | Lista de semanas em uma coluna; a semana aberta substitui a lista | Grade de cards (mínimo 340px); semana aberta em duas colunas (`.semana-layout`) |
 | Vocabulário | Busca e chips roláveis; grupos em uma coluna | Chips quebram linha; grupos em duas colunas |
 | Progresso | 4 estatísticas em 2×2 e barras por semana | 4 estatísticas numa linha |
@@ -81,12 +81,13 @@ Reutilize estes componentes antes de criar um novo. Os que vêm do `gym`/`accoun
 | `.topo-dia` / `.seletor-dia` | Cabeçalho da aba Hoje: setas ‹ › com o dia no meio (semana em sobretítulo) e o avatar | Setas desabilitadas no primeiro e no último dia |
 | `.dia-cartao` | Card do dia: tema da semana, selo de minutos, nome do bloco e meta | `.feito-em` (verde, com check) quando concluído |
 | `.selo` / `.selo.feita` | Pílula com número (`30 min`, `2/7`) | Verde quando a semana está completa |
-| `.passos` / `.passo` / `.passo-min` | Lista de passos: minutos à esquerda, título, texto e recurso | `.passivo` tem a caixa de minutos tracejada (tempos mortos, micro-hábito) |
+| `.passos` / `.passo` / `.passo-min` | Lista de passos: minutos à esquerda, título, texto e recurso | `.marcavel` ganha o círculo `.marcar` à direita (`aria-pressed`); `.feito` deixa título e texto em `--suave`. `.passivo` tem a caixa de minutos tracejada e não é marcável (tempos mortos, micro-hábito) |
+| `.acao-dia` | Botão de concluir (ou desmarcar) o dia, logo abaixo do passo a passo | Desabilitado até todos os passos marcados, com `.dica` dizendo quantos faltam |
 | `.vocab` | Lista de palavras: termo em negrito (`lang="en"`) e tradução embaixo | |
 | `.semana-card` | Card de semana tocável: sobretítulo, selo, tema, subtítulo e barra | Borda laranja e "· atual" na semana em andamento |
 | `.topo-semana` | Cabeçalho da semana aberta, com botão de voltar | |
 | `.dias` / `.marcar` / `.dia-abrir` | Dias da semana: círculo de marcar e linha que abre o dia na aba Hoje | `aria-pressed` no círculo; `aria-current="step"` no dia atual (laranja) |
-| `.bloco` / `.exemplos` / `.lista-texto` | Card de texto (gramática, recursos, conteúdos) | Exemplos sobre `--superficie-2` |
+| `.bloco` / `.exemplos` / `.lista-texto` | Card de texto (gramática, recursos e conteúdos) | Exemplos sobre `--superficie-2`; `h4.sobretitulo` separa seções dentro do card ("Conteúdos para o barril") |
 | `.trilho` | Barra de progresso fina | Laranja em andamento, `.dentro` (verde) quando completa |
 | `.barras-cat` / `.linha-cat` | Lista com nome, contagem e barra | Progresso por semana |
 | `.resumo` / `.stat` | Estatísticas (rótulo + valor grande) | 2 colunas no celular, 4 no desktop |
@@ -105,7 +106,7 @@ Reutilize estes componentes antes de criar um novo. Os que vêm do `gym`/`accoun
 
 - O aviso aparece em `.25s`. Sem animação decorativa. `prefers-reduced-motion` desliga tudo.
 - Foco visível: `:focus-visible` com contorno laranja de 2px. Não remova outlines.
-- Estado sempre via ARIA: `aria-current="page"` (aba), `aria-current="step"` (dia atual), `aria-pressed` (chips e círculo de marcar), `aria-expanded` (menu).
+- Estado sempre via ARIA: `aria-current="page"` (aba), `aria-current="step"` (dia atual), `aria-pressed` (chips e círculos de marcar dia e passo), `aria-expanded` (menu).
 - Cor nunca é o único sinal: dia feito também tem o check, semana atual também diz "atual", semana completa também mostra `7/7`.
 
 ## Texto da interface

@@ -28,7 +28,7 @@ O arquivo é grande por causa do conteúdo das semanas. **Não leia o arquivo in
 1. **`<head>`**: metas (`theme-color` igual a `--bg`) e fontes.
 2. **`<style>`**: tokens em `:root`, depois blocos marcados com `/* ---------- nome ---------- */` (campos e botões, login, estrutura do app, hoje, roteiro, progresso) e, no fim, `@media (min-width: 960px)` com todo o layout de desktop.
 3. **Markup**: `#tela-login` e `#tela-app` (com `nav.tabbar` e `.conteudo`, onde cada aba é uma `section.aba#aba-<nome>`: `hoje`, `roteiro`, `vocabulario`, `progresso`).
-4. **`<script type="module">`**: blocos marcados com `// ---------- nome ----------`, nesta ordem: configuração do Supabase, utilidades, conteúdo do roteiro, autenticação, abas, progresso (banco), onde parei (banco), hoje, roteiro, vocabulário e progresso.
+4. **`<script type="module">`**: blocos marcados com `// ---------- nome ----------`, nesta ordem: configuração do Supabase, utilidades, conteúdo do roteiro, autenticação, abas, progresso (banco), passos do dia (banco), onde parei (banco), hoje, roteiro, vocabulário e progresso.
 
 Código novo vai no bloco correspondente. Se for um assunto novo, crie um bloco com o mesmo estilo de marcador, na posição que faça sentido.
 
@@ -48,7 +48,7 @@ O conteúdo é fixo e fica no código, no bloco `// ---------- conteúdo do rote
 - **Nomes em português**: variáveis, funções, IDs, classes CSS e comentários (`carregarProgresso`, `#lista-semanas`, `.semana-card`). As colunas do banco são em inglês (`week`, `day`), como no script do schema.
 - Estilo: 2 espaços, aspas simples, ponto e vírgula, `const` por padrão, arrow functions e template strings. O bloco de conteúdo é a exceção: usa aspas duplas e crases porque o texto em inglês tem apóstrofos.
 - `$` e `$$` são atalhos de `querySelector` e `querySelectorAll`.
-- O estado fica em variáveis `let` no escopo do módulo (`feitos`, `datas`, `diaVisto`, `semanaAberta`, `filtroVocab`). Não há framework nem store.
+- O estado fica em variáveis `let` no escopo do módulo (`feitos`, `datas`, `passosFeitos`, `diaVisto`, `semanaAberta`, `filtroVocab`). Não há framework nem store.
 - **`carregarX()`** busca do Supabase e atualiza o estado. **`desenharX()`** renderiza a partir do estado. `desenharTudo()` redesenha Hoje, Roteiro e Progresso depois de qualquer mudança no progresso.
 - A renderização é feita com template string e `innerHTML`. **Todo texto passa por `esc()`**, inclusive o do conteúdo fixo.
 - Eventos de listas dinâmicas usam delegação: um listener no container, `e.target.closest('.classe')` e `data-*` no botão.
@@ -70,11 +70,12 @@ Schema **`english`**, no mesmo projeto do gym e do account. O client é criado c
 | Tabela | Conteúdo |
 | --- | --- |
 | `day_progress` | Uma linha por dia concluído (`week`, `day`, `completed_at`). Marcar = insert, desmarcar = delete. Chave: `user_id` + `week` + `day` |
+| `step_progress` | Uma linha por passo marcado no passo a passo (`week`, `day`, `step`, `completed_at`). `step` é o índice em `passosDoDia()` (0 a 2 de segunda a sábado, 0 a 4 no domingo). Marcar = insert, desmarcar = delete |
 | `user_state` | Uma linha por usuário: `last_week` e `last_day` = dia aberto na aba Hoje, para continuar em outro aparelho. `started_on` existe e ainda não é usado |
 
 - **Toda tabela nova precisa, no mesmo script:** `GRANT` para `authenticated` (e `service_role`), RLS e policy. **Nunca dê acesso ao papel `anon`.**
 - `user_id` tem default `auth.uid()`. **Não envie `user_id` nos inserts.**
-- `day_progress` não tem permissão de `UPDATE` de propósito: o app só insere e apaga.
+- `day_progress` e `step_progress` não têm permissão de `UPDATE` de propósito: o app só insere e apaga.
 - A chave em `index.html` é a *publishable* (pública por design). **Nunca coloque a chave `service_role` ou secret no código.**
 - Em *Exposed schemas* do Supabase, `english` fica **junto** com `public` e `financas`. Tirar um deles derruba o app correspondente.
 - **Ao mudar o schema:** atualize o script no `README.md`, adicione o SQL de migração em *Upgrading an existing database* dentro de `begin; … commit;` e lembre o usuário de rodar o SQL no Supabase **antes** de publicar o novo `index.html`.
@@ -85,11 +86,14 @@ Schema **`english`**, no mesmo projeto do gym e do account. O client é criado c
 - **Sem "Criar conta"** no login: as contas são criadas pelo painel do Supabase. O usuário é o mesmo do gym e do account.
 - **Conteúdo no código, progresso no banco.** O roteiro muda pouco e não precisa de tela de edição.
 - **Dia concluído = linha em `day_progress`.** Uma linha por dia (e não um JSON único) evita que dois aparelhos sobrescrevam o progresso um do outro.
-- **A tela muda antes de o banco responder** ao marcar um dia; se o banco recusar, volta ao que era e mostra o aviso.
+- **Passos marcáveis só liberam o botão.** "Concluir dia" fica desabilitado até todos os passos do dia estarem marcados; marcar o último passo não conclui o dia sozinho. Os passos ficam salvos em `step_progress` para valer em todos os aparelhos. O círculo de marcar na semana aberta do Roteiro continua concluindo o dia direto, sem olhar os passos (atalho para dias feitos fora do app). Desmarcar o dia não desmarca os passos. Os itens de "Ao longo do dia" não são marcáveis.
+- **Se mudar a ordem ou a quantidade de passos em `passosDoDia()`**, os passos já salvos passam a apontar para outro item: o índice é a posição.
+- **Gramática e recursos aparecem na aba Hoje** (além da semana no Roteiro), porque ficar só no Roteiro deixava o conteúdo escondido. `blocoGramatica()` e `blocoRecursos()` desenham os dois lugares.
+- **A tela muda antes de o banco responder** ao marcar um dia ou um passo; se o banco recusar, volta ao que era e mostra o aviso.
 - **Onde parei:** a aba Hoje abre no dia salvo em `user_state`; sem nada salvo, no primeiro dia não concluído. Concluir um dia leva ao próximo pendente. As setas navegam por todos os dias e o botão "Ir para onde parei" volta ao primeiro pendente.
 - **Os dias do roteiro não são presos ao calendário.** "Segunda" é o primeiro dia da semana do roteiro, mesmo que seja feito numa quinta.
 - **Sequência (aba Progresso)** conta os dias de calendário seguidos com pelo menos um dia concluído, terminando hoje ou ontem, pela data de `completed_at`.
-- **Sincronização entre aparelhos:** o progresso é buscado de novo quando a aba do navegador volta a ficar visível. Não usa Realtime (a tabela está na publicação, se um dia for preciso).
+- **Sincronização entre aparelhos:** o progresso (dias e passos) é buscado de novo quando a aba do navegador volta a ficar visível. Não usa Realtime (a tabela está na publicação, se um dia for preciso).
 - **Vocabulário:** a busca procura em todas as semanas e ignora acentos e maiúsculas; sem busca, vale o chip da semana.
 
 ## Git e fluxo de trabalho
