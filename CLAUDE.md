@@ -71,7 +71,7 @@ Schema **`english`**, no mesmo projeto do gym e do account. O client é criado c
 | --- | --- |
 | `day_progress` | Uma linha por dia concluído (`week`, `day`, `completed_at`). Marcar = insert, desmarcar = delete. Chave: `user_id` + `week` + `day` |
 | `step_progress` | Uma linha por passo marcado no passo a passo (`week`, `day`, `step`, `completed_at`). `step` é o índice em `passosDoDia()` (0 a 2 de segunda a sábado, 0 a 4 no domingo). Marcar = insert, desmarcar = delete |
-| `user_state` | Uma linha por usuário: `last_week` e `last_day` = dia aberto na aba Hoje, para continuar em outro aparelho. `started_on` existe e ainda não é usado |
+| `user_state` | Uma linha por usuário: `last_week` e `last_day` = dia aberto na aba Hoje, para continuar em outro aparelho. `about_me` = texto "Sobre mim" usado no prompt de flashcards (até 2000 caracteres). `started_on` existe e ainda não é usado |
 
 - **Toda tabela nova precisa, no mesmo script:** `GRANT` para `authenticated` (e `service_role`), RLS e policy. **Nunca dê acesso ao papel `anon`.**
 - `user_id` tem default `auth.uid()`. **Não envie `user_id` nos inserts.**
@@ -95,6 +95,8 @@ Schema **`english`**, no mesmo projeto do gym e do account. O client é criado c
 - **Sequência (aba Progresso)** conta os dias de calendário seguidos com pelo menos um dia concluído, terminando hoje ou ontem, pela data de `completed_at`.
 - **Sincronização entre aparelhos:** o progresso (dias e passos) é buscado de novo quando a aba do navegador volta a ficar visível. Não usa Realtime (a tabela está na publicação, se um dia for preciso).
 - **Vocabulário:** a busca procura em todas as semanas e ignora acentos e maiúsculas; sem busca, vale o chip da semana.
+- **Sobre mim no banco:** o texto "Sobre mim" fica em `user_state.about_me` e nunca no código, porque o `index.html` é público (qualquer um vê o código-fonte). É editado no diálogo aberto pelo menu da conta; o salvamento grava só `about_me` e o de "onde parei" grava só `last_week`/`last_day`, para um não apagar o outro.
+- **Prompt do Anki (`promptAnki()`):** o botão de copiar em "Palavras de hoje" (segunda a sábado) gera um prompt para o Claude Code no Natural Method: frente = palavra, verso = frase do cotidiano, sem lacuna e sem tradução. A tradução vai no prompt só como contexto. O resultado pedido é um `.txt` com cabeçalhos `#separator:tab`, `#html:false` e `#tags:english semana-N <grupo>`, para importar direto no Anki. Sem "Sobre mim", o prompt pede ao Claude Code que pergunte antes.
 
 ## Git e fluxo de trabalho
 

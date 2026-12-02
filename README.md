@@ -7,6 +7,7 @@ Single `index.html` (HTML, CSS and an ES module), no build step. Backend is Supa
 ## Features
 
 - **Today**: opens on the day you left off; shows the 30-minute plan step by step (what, which resource, how many minutes) with a checkbox per step, the 12 words of the day, the week's grammar and pronunciation focus, resources and content ideas, plus the passive-listening suggestion and micro-habit. "Concluir dia" is enabled once every step is ticked; it marks the day done and moves to the next pending day. Arrows browse any day.
+- **Anki prompt**: a copy button next to "Palavras de hoje" puts a ready-made prompt on the clipboard: your "About me" text, the week's theme and the 12 words with their glosses. Paste it into Claude Code to get everyday example sentences (Natural Method: the word on the front, a sentence on the back, no translation) saved as a `.txt` file that Anki imports directly (tab-separated, with tags). The "About me" text is edited from the account menu and stored only in the database, never in the code.
 - **Roadmap**: 12 themed weeks with progress per week. A week shows its goal, the 7 days (tick or open each), grammar topic, pronunciation focus, recommended resources and content ideas.
 - **Vocabulary**: 72 items per week (864 in total) with Portuguese gloss, filter by week and accent-insensitive search in both languages.
 - **Progress**: overall percentage, days done, current streak and a bar per week.
@@ -40,7 +41,8 @@ Opening the file via `file://` does not work (ES modules).
 --   english.day_progress  1 linha = 1 dia concluído (marcar = insert,
 --                         desmarcar = delete). Chave: usuário+semana+dia.
 --   english.user_state    1 linha por usuário: onde parou (última semana
---                         e dia abertos), para retomar em outro aparelho.
+--                         e dia abertos), para retomar em outro aparelho,
+--                         e o texto "Sobre mim" do prompt de flashcards.
 -- =====================================================================
 
 -- ---------- 0. Schema ----------
@@ -68,10 +70,12 @@ create table if not exists english.user_state (
   last_week  smallint    not null default 1 check (last_week between 1 and 104),
   last_day   smallint    check (last_day between 0 and 6),
   started_on date,                                   -- data em que começou a semana 1 (opcional)
+  about_me   text        check (char_length(about_me) <= 2000), -- texto "Sobre mim" do prompt de flashcards
   updated_at timestamptz not null default now()
 );
 
 comment on table english.user_state is 'Última semana/dia abertos, para retomar em outro aparelho.';
+comment on column english.user_state.about_me is 'Texto "Sobre mim" usado no prompt de flashcards (Anki).';
 
 create or replace function english.touch_updated_at()
 returns trigger
@@ -224,6 +228,20 @@ create policy "steps_insert_own" on english.step_progress
   for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy "steps_delete_own" on english.step_progress
   for delete to authenticated using ((select auth.uid()) = user_id);
+
+commit;
+```
+
+### 1.2.0: "About me" for the Anki prompt
+
+Run this in the Supabase SQL editor before deploying the new `index.html`:
+
+```sql
+begin;
+
+alter table english.user_state
+  add column if not exists about_me text check (char_length(about_me) <= 2000);
+comment on column english.user_state.about_me is 'Texto "Sobre mim" usado no prompt de flashcards (Anki).';
 
 commit;
 ```
