@@ -21,6 +21,7 @@ Use sempre as variáveis. **Não escreva hex novo no CSS.** Se faltar uma cor, c
 | Texto | `--texto` `#F2F3F5`, `--texto-2` `#C9CDD3`, `--suave` `#9BA1AA`, `--apagado` `#6B717A` |
 | Destaque | `--destaque` `#FF6A3D`, `--destaque-hover` `#FF7D55`, `--destaque-tinta` `#1B0D06`, `--destaque-fundo` `#2A1A13` |
 | Semânticas | `--ok` `#4CC38A`, `--ok-fundo`, `--desce` `#FF8A63`, `--erro` `#E5484D` |
+| Véu | `--veu` `rgba(0, 0, 0, .6)`: fundo atrás de diálogo modal (`::backdrop`) |
 
 **Regra:** laranja indica o que fazer agora (o dia atual, a semana em andamento, o botão de concluir), verde indica o que já foi feito (dia marcado, semana completa). Não troque esses papéis.
 
@@ -76,8 +77,9 @@ Reutilize estes componentes antes de criar um novo. Os que vêm do `gym`/`accoun
 | `.botao.largo` | Botão comum de largura total, 56px | "Desmarcar dia", "Ir para onde parei", "Ver as palavras da semana" |
 | `.icone` | Botão só com ícone, redondo | **Sempre com `aria-label`** |
 | `.cartao`, `.sobretitulo`, `.pagina-topo`, `.dica`, `.vazio` | Base de superfície e texto | |
-| `.grupo-titulo` | Sobretítulo de seção com um texto à direita | "Palavras de hoje · Standup" |
-| `.conta` / `.avatar` / `.menu-conta` | Menu da conta: e-mail e "Sair" | `aria-expanded` no avatar |
+| `.grupo-titulo` | Sobretítulo de seção com um texto à direita | "Palavras de hoje · Standup". Com `.com-acao`, ganha um `.icone` no fim (ex.: copiar palavras): o texto fica à direita, antes do ícone, e o ícone usa margem negativa (`-13px` em cima e embaixo: 44 − 26 = 18px, a altura da linha do texto) para não aumentar a altura |
+| `.conta` / `.avatar` / `.menu-conta` | Menu da conta: e-mail, "Sobre mim" e "Sair" | `aria-expanded` no avatar; "Sobre mim" abre o `.dialogo` |
+| `.dialogo` | `<dialog>` nativo com `.cartao`, aberto com `showModal()`: título 26px, `.dica`, conteúdo e ações à direita (`.dialogo-acoes`: "Cancelar" `.botao` + ação `.botao.primario`) | Até 560px de largura (16px de margem no celular); fundo `--veu`; Esc e "Cancelar" fecham sem salvar; ao fechar, o foco volta para quem abriu. Erros aparecem dentro do diálogo (`.erro-dialogo`, `role="alert"`), porque o modal fica por cima do `#aviso` |
 | `.topo-dia` / `.seletor-dia` | Cabeçalho da aba Hoje: setas ‹ › com o dia no meio (semana em sobretítulo) e o avatar | Setas desabilitadas no primeiro e no último dia |
 | `.dia-cartao` | Card do dia: tema da semana, selo de minutos, nome do bloco e meta | `.feito-em` (verde, com check) quando concluído |
 | `.selo` / `.selo.feita` | Pílula com número (`30 min`, `2/7`) | Verde quando a semana está completa |

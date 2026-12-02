@@ -17,6 +17,7 @@
     --texto: #F2F3F5; --texto-2: #C9CDD3; --suave: #9BA1AA; --apagado: #6B717A;
     --destaque: #FF6A3D; --destaque-hover: #FF7D55; --destaque-tinta: #1B0D06; --destaque-fundo: #2A1A13;
     --ok: #4CC38A; --ok-fundo: rgba(76, 195, 138, .1); --desce: #FF8A63; --erro: #E5484D;
+    --veu: rgba(0, 0, 0, .6);
     --fonte: Barlow, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
     --fonte-titulo: "Barlow Condensed", "Arial Narrow", Barlow, system-ui, sans-serif;
     --raio: 16px; --raio-p: 12px;
@@ -64,6 +65,10 @@
   .dica { font-size: 14px; color: var(--suave); }
   .grupo-titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 24px 4px 10px; }
   .grupo-titulo span { font-weight: 600; letter-spacing: 0; text-transform: none; }
+  /* Título com um .icone de ação no fim (ex.: copiar palavras): o texto da direita fica antes do ícone */
+  .grupo-titulo.com-acao { justify-content: flex-start; align-items: center; }
+  .grupo-titulo.com-acao > span { margin-left: auto; }
+  .grupo-titulo.com-acao > .icone { margin: -13px -10px -13px -4px; }
 
   .busca { position: relative; margin: 0; }
   .busca svg { position: absolute; left: 14px; top: 15px; color: var(--suave); pointer-events: none; }
@@ -128,6 +133,15 @@
                 display: flex; flex-direction: column; gap: 10px; background: var(--superficie-2); border: 1px solid var(--borda);
                 border-radius: var(--raio); box-shadow: 0 12px 32px rgba(0,0,0,.5); }
   .menu-conta small { color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ---------- diálogo (Sobre mim) ---------- */
+  .dialogo { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 20px; color: var(--texto); }
+  .dialogo::backdrop { background: var(--veu); }
+  .dialogo form { display: flex; flex-direction: column; gap: 12px; }
+  .dialogo h2 { font-family: var(--fonte-titulo); font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .dialogo textarea { padding: 12px 14px; min-height: 180px; resize: vertical; line-height: 1.45; }
+  .erro-dialogo { color: var(--erro); font-size: 14px; }
+  .dialogo-acoes { display: flex; justify-content: flex-end; gap: 10px; }
 
   /* ---------- hoje ---------- */
   .topo-dia { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 0 16px; }
@@ -311,6 +325,7 @@
             <button id="avatar" class="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Conta"></button>
             <div id="menu-conta" class="menu-conta" hidden>
               <small id="usuario"></small>
+              <button id="abrir-sobre-mim" class="botao" type="button">Sobre mim</button>
               <button id="sair" class="botao" type="button">Sair</button>
             </div>
           </div>
@@ -352,6 +367,20 @@
         <div id="lista-progresso" class="lista-progresso"></div>
       </section>
     </div>
+
+    <!-- Sobre mim (aberto pelo menu da conta) -->
+    <dialog id="dialogo-sobre-mim" class="cartao dialogo" aria-labelledby="titulo-sobre-mim">
+      <form method="dialog">
+        <h2 id="titulo-sobre-mim">Sobre mim</h2>
+        <p class="dica">Vai no prompt dos flashcards, para as frases serem do seu cotidiano.</p>
+        <textarea id="texto-sobre-mim" maxlength="2000" rows="8" aria-label="Sobre mim"></textarea>
+        <p id="erro-sobre-mim" class="erro-dialogo" role="alert" hidden></p>
+        <div class="dialogo-acoes">
+          <button class="botao" value="cancelar">Cancelar</button>
+          <button id="salvar-sobre-mim" class="botao primario" type="button">Salvar</button>
+        </div>
+      </form>
+    </dialog>
   </section>
 </main>
 
@@ -395,10 +424,13 @@
   }
   const doisDigitos = (n) => String(n).padStart(2, '0');
   const normalizar = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  // "Rotina diária" -> "rotina-diaria" (nome de arquivo e tag do Anki)
+  const slug = (s) => normalizar(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
   const svg = (d, extra = '') =>
     `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
   const ICONE = {
+    copiar: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>'),
     voltar: svg('<path d="M15 6l-6 6 6 6"/>', 'stroke-width="2.4"'),
     check: svg('<path d="M5 12l5 5 9-10"/>', 'stroke-width="2.8"'),
     checkP: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
@@ -766,6 +798,33 @@
     if (!e.target.closest('.conta')) fecharMenuConta();
   });
 
+  // Sobre mim: diálogo aberto pelo menu da conta. O erro fica dentro do diálogo,
+  // porque o <dialog> modal fica por cima do #aviso.
+  // Só abre depois de carregarEstado ter lido o banco: antes disso, salvar sobrescreveria o texto guardado.
+  function abrirSobreMim() {
+    fecharMenuConta();
+    if (!estadoCarregado) return aviso('Não foi possível abrir o Sobre mim agora. Tente de novo em instantes.', true);
+    $('#texto-sobre-mim').value = sobreMim;
+    $('#erro-sobre-mim').hidden = true;
+    $('#dialogo-sobre-mim').showModal();
+    $('#texto-sobre-mim').focus();
+  }
+  $('#abrir-sobre-mim').addEventListener('click', abrirSobreMim);
+  $('#salvar-sobre-mim').addEventListener('click', async () => {
+    const botao = $('#salvar-sobre-mim');
+    botao.disabled = true;
+    const ok = await salvarSobreMim($('#texto-sobre-mim').value);
+    botao.disabled = false;
+    if (!ok) {
+      $('#erro-sobre-mim').textContent = 'Não foi possível salvar o Sobre mim. Tente de novo.';
+      $('#erro-sobre-mim').hidden = false;
+      return;
+    }
+    $('#dialogo-sobre-mim').close();
+    aviso('Sobre mim salvo!');
+  });
+  $('#dialogo-sobre-mim').addEventListener('close', () => $('#avatar').focus());
+
   let usuarioAtual = null;
   // setTimeout evita chamar o Supabase de dentro do callback (recomendação da documentação)
   supabase.auth.onAuthStateChange((_evento, session) => {
@@ -776,7 +835,11 @@
     const logado = Boolean(session);
     $('#tela-login').hidden = logado;
     $('#tela-app').hidden = !logado;
-    if (!logado) { usuarioAtual = null; return; }
+    if (!logado) {
+      usuarioAtual = null;
+      $('#dialogo-sobre-mim').close();   // um diálogo modal aberto deixaria a tela de login inerte
+      return;
+    }
     if (usuarioAtual === session.user.id) return;   // ex.: renovação de token
 
     usuarioAtual = session.user.id;
@@ -787,6 +850,8 @@
     datas = new Map();
     passosFeitos = new Set();
     diaVisto = { semana: 1, dia: 0 };
+    sobreMim = '';
+    estadoCarregado = false;
     desenharChipsVocab();
     desenharTudo();
     abrirAba('hoje');
@@ -904,12 +969,17 @@
 
   // ---------- onde parei (banco) ----------
   // diaVisto é o dia aberto na aba Hoje. Fica salvo em user_state para abrir no mesmo ponto em outro aparelho.
+  // sobreMim é o texto "Sobre mim" do prompt de flashcards (user_state.about_me). Fica só no banco, nunca no código.
   let diaVisto = { semana: 1, dia: 0 };
+  let sobreMim = '';
+  let estadoCarregado = false;   // true depois que carregarEstado leu o banco com sucesso
   let timerEstado;
 
   async function carregarEstado() {
-    const { data, error } = await supabase.from('user_state').select('last_week, last_day').maybeSingle();
+    const { data, error } = await supabase.from('user_state').select('last_week, last_day, about_me').maybeSingle();
     if (error) return aviso('Não foi possível ler onde você parou: ' + error.message, true);
+    sobreMim = data?.about_me ?? '';
+    estadoCarregado = true;
     const valido = data && data.last_week >= 1 && data.last_week <= SEMANAS.length && data.last_day !== null;
     diaVisto = valido ? { semana: data.last_week, dia: data.last_day } : (proximoPendente() ?? { semana: 1, dia: 0 });
   }
@@ -922,6 +992,16 @@
         .upsert({ last_week: diaVisto.semana, last_day: diaVisto.dia }, { onConflict: 'user_id' });
       if (error) aviso('Não foi possível salvar onde você parou: ' + error.message, true);
     }, 800);
+  }
+
+  // Grava só about_me (o upsert parcial não mexe em last_week/last_day). Devolve se deu certo.
+  async function salvarSobreMim(texto) {
+    const valor = texto.trim();
+    const { error } = await supabase.from('user_state')
+      .upsert({ about_me: valor || null }, { onConflict: 'user_id' });
+    if (error) return false;
+    sobreMim = valor;
+    return true;
   }
 
   function verDia(semana, dia) {
@@ -963,6 +1043,49 @@
       <h4 class="sobretitulo">Conteúdos para o barril</h4>
       <ul class="lista-texto">${s.cont.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
     </section>`;
+
+  // Prompt para o Claude Code montar os flashcards das palavras do dia (Natural Method: frente = palavra,
+  // verso = frase do cotidiano). Texto puro para a área de transferência, por isso sem esc().
+  function promptAnki(semana, dia) {
+    const s = SEMANAS[semana - 1];
+    const grupo = s.v[dia];
+    const nome = slug(grupo[0]);
+    const linhas = [
+      'Construa frases do meu cotidiano em inglês para as palavras abaixo, para flashcards do Anki no Natural Method (sem tradução).',
+      '',
+      'Regras:',
+      '- Frente do card: só a palavra ou expressão em inglês, exatamente como está na lista.',
+      '- Verso do card: uma frase completa e natural em inglês usando a palavra, numa situação real da minha vida.',
+      sobreMim
+        ? '- Use o que está em "Sobre mim". Se precisar de mais informação minha para alguma frase, me pergunte antes de criar.'
+        : '- Me pergunte o que precisar saber sobre mim antes de criar as frases.',
+      '- Não deixe lacunas nas frases.',
+      '- As traduções da lista servem só para você entender o sentido. Não coloque tradução nos cards.',
+      '',
+      `Resultado: salve um arquivo anki-semana-${semana}-${nome}.txt para importar no Anki, com estas linhas de cabeçalho e depois uma linha por palavra, com a palavra e a frase separadas por um tab:`,
+      '#separator:tab',
+      '#html:false',
+      `#tags:english semana-${semana} ${nome}`,
+      '',
+      ...(sobreMim ? ['Sobre mim:', sobreMim, ''] : []),
+      `Tema da semana: ${s.t}`,
+      `Grupo: ${grupo[0]}`,
+      '',
+      'Palavras:',
+      ...palavrasDoGrupo(grupo).map((p) => `${p.termo} — ${p.traducao}`),
+    ];
+    return linhas.join('\n');
+  }
+
+  // navigator.clipboard não existe fora de contexto seguro (ex.: http pelo IP da rede); o try cobre os dois casos
+  async function copiarPalavras() {
+    try {
+      await navigator.clipboard.writeText(promptAnki(diaVisto.semana, diaVisto.dia));
+      aviso('Palavras copiadas!');
+    } catch {
+      aviso('Não foi possível copiar as palavras.', true);
+    }
+  }
 
   function desenharHoje() {
     const { semana, dia } = diaVisto;
@@ -1028,7 +1151,8 @@
         </div>
         <div class="hoje-coluna">
           <div class="h-palavras">
-            ${grupo ? `<h2 class="sobretitulo grupo-titulo">Palavras de hoje <span>${esc(grupo[0])}</span></h2>
+            ${grupo ? `<h2 class="sobretitulo grupo-titulo com-acao">Palavras de hoje <span>${esc(grupo[0])}</span>
+              <button class="icone" type="button" data-copiar-palavras aria-label="Copiar palavras de hoje para o Anki">${ICONE.copiar}</button></h2>
             <ul class="vocab cartao">${palavrasDoGrupo(grupo).map(itemPalavra).join('')}</ul>` : `<h2 class="sobretitulo grupo-titulo">Teste da semana</h2>
             <section class="cartao bloco"><p>${esc(s.check)}</p></section>`}
           </div>
@@ -1053,6 +1177,7 @@
       if (pendente) { verDia(pendente.semana, pendente.dia); window.scrollTo(0, 0); }
       return;
     }
+    if (e.target.closest('[data-copiar-palavras]')) return copiarPalavras();
     const passo = e.target.closest('[data-passo]');
     if (passo) return alternarPasso(diaVisto.semana, diaVisto.dia, Number(passo.dataset.passo));
     const botao = e.target.closest('[data-alternar-hoje]');
